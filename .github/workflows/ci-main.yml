@@ -12,7 +12,11 @@ env:
   IMAGE_FRONTEND: ghcr.io/${{ github.repository_owner }}/chat-frontend
 
 jobs:
+  secret-scan:
+    uses: ./.github/workflows/secret-scan.yml
+
   build-and-test:
+    needs: secret-scan
     name: Build, Test & Audit
     runs-on: ubuntu-latest
     timeout-minutes: 20
