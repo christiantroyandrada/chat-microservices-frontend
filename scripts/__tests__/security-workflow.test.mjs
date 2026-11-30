@@ -35,7 +35,9 @@ test('secret scanning gates builds before dependencies are installed', () => {
 	assert.equal(checkout.with['persist-credentials'], false);
 	assert.equal(run['continue-on-error'], undefined);
 	assert.match(run.env.GITLEAKS_IMAGE, /^ghcr\.io\/gitleaks\/gitleaks@sha256:[a-f0-9]{64}$/);
-	assert.match(run.run, /git --no-banner --redact=100/);
+	assert.match(run.run, /git --no-banner --redact=100.*--log-level=debug/);
+	assert.match(run.run, /command aborted\|failed to scan Git repository\|stderr is not empty/);
+	assert.ok(run.run.includes('Gitleaks did not finish scanning Git history.'));
 	assert.match(run.run, /dir --no-banner --redact=100/);
 });
 
