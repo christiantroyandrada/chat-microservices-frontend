@@ -10,7 +10,11 @@ permissions:
   contents: read
 
 jobs:
+  secret-scan:
+    uses: ./.github/workflows/secret-scan.yml
+
   build:
+    needs: secret-scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

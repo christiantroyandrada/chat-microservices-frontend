@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+# The contract verifier checks these generated SHA-256 fields.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+condition = "AND"
+regexTarget = "line"
+paths = ['''(^|/)contracts/(source|contract-snapshot\.manifest)\.json$''']
+regexes = ['''^\s*"(chat-service/openapi\.json|user-service/openapi\.json|contracts/(chat-service\.openapi|user-service\.openapi|source)\.json|src/lib/generated/api\.(operations|types)\.ts)": "[0-9a-f]{64}",?\s*$''']

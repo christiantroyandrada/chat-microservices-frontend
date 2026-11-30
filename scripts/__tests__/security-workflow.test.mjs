@@ -18,6 +18,29 @@ function auditStep(workflowFile, jobName, stepName) {
 	return found;
 }
 
+test('secret scanning gates builds before dependencies are installed', () => {
+	for (const [file, job] of [
+		['ci-main.yml', 'build-and-test'],
+		['ci-feature.yml', 'build']
+	]) {
+		const jobs = workflow(file).jobs;
+		assert.equal(jobs['secret-scan'].uses, './.github/workflows/secret-scan.yml');
+		assert.equal(jobs[job].needs, 'secret-scan');
+	}
+	const scan = workflow('secret-scan.yml');
+	assert.deepEqual(scan.permissions, { contents: 'read' });
+	const checkout = auditStep('secret-scan.yml', 'scan', 'Checkout complete history');
+	const run = auditStep('secret-scan.yml', 'scan', 'Scan Git history and checked-out files');
+	assert.equal(checkout.with['fetch-depth'], 0);
+	assert.equal(checkout.with['persist-credentials'], false);
+	assert.equal(run['continue-on-error'], undefined);
+	assert.match(run.env.GITLEAKS_IMAGE, /^ghcr\.io\/gitleaks\/gitleaks@sha256:[a-f0-9]{64}$/);
+	assert.match(run.run, /git --no-banner --redact=100.*--log-level=debug/);
+	assert.match(run.run, /command aborted\|failed to scan Git repository\|stderr is not empty/);
+	assert.ok(run.run.includes('Gitleaks did not finish scanning Git history.'));
+	assert.match(run.run, /dir --no-banner --redact=100/);
+});
+
 test('dependency installs disable lifecycle scripts and Svelte setup runs explicitly', () => {
 	for (const [file, job] of [
 		['ci-main.yml', 'build-and-test'],

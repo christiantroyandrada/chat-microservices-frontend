@@ -15,6 +15,29 @@ const require = createRequire(
 const { Client } = require('pg');
 const password = 'FullstackPass2026!';
 
+test('the fixture gateway enforces browser security and access controls', async ({ request }) => {
+	const login = await request.get('/login');
+	expect(login.status()).toBe(200);
+	expect(login.headers()['x-content-type-options']).toBe('nosniff');
+	expect(login.headers()['content-security-policy']).toMatch(
+		/(?:^|;)\s*frame-ancestors 'none'(?:;|$)/
+	);
+
+	const allowed = await request.get('/user/me', { headers: { Origin: origin } });
+	expect(allowed.status()).toBe(401);
+	expect(allowed.headers()['access-control-allow-origin']).toBe(origin);
+	expect(allowed.headers()['access-control-allow-credentials']).toBe('true');
+
+	const denied = await request.get('/user/me', {
+		headers: { Origin: 'https://untrusted.example' }
+	});
+	expect(denied.status()).toBe(401);
+	expect(denied.headers()['access-control-allow-origin']).toBeUndefined();
+
+	const metrics = await request.get('/metrics');
+	expect(metrics.status()).toBe(403);
+});
+
 test('real Signal delivery preserves commands and account isolation across transport failures', async ({
 	browser
 }, testInfo) => {
@@ -45,6 +68,10 @@ test('real Signal delivery preserves commands and account isolation across trans
 		expect(response.ok()).toBe(true);
 		const account = (await response.json()).data;
 		expect(account.id).toMatch(/^[0-9a-f-]{36}$/);
+		const jwt = (await context.cookies(origin)).find((cookie) => cookie.name === 'jwt');
+		expect(jwt?.httpOnly).toBe(true);
+		expect(jwt?.secure).toBe(true);
+		expect(jwt?.sameSite).toBe('Strict');
 		await context.clearCookies();
 		return { id: account.id as string, username, email };
 	};
