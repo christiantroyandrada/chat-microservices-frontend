@@ -221,15 +221,31 @@ describe('signal module facade', () => {
 
 		const res = await Signal.initSignalWithRestore('restore-user', 'dev1', 'api', 'pw');
 		expect(res).toBe(true);
-		// clearAllData should have been called on the store (instead of deleting the database)
-		const inst = fakeStoreInstances.find(
-			(s) => (s as unknown as { userId: string }).userId === 'restore-user'
+		const inst = fakeStoreInstances.at(-1);
+		expect(inst?.clearAllData).not.toHaveBeenCalled();
+		expect(backup.decryptAndImportSignalKeys).toHaveBeenCalledWith(
+			inst,
+			{ encrypted: true },
+			'pw',
+			{ replaceIfCurrent: expect.any(Function) }
 		);
-		expect(inst?.clearAllData).toHaveBeenCalled();
 		// republishPrekeys should have been called to sync the server
 		expect(backup.republishPrekeys).toHaveBeenCalled();
 		// reset mock
 		resetAuthMock();
+	});
+
+	it('leaves local state in place when backup decryption fails', async () => {
+		setFetchSignalKeys({ encrypted: true });
+		const backup = await import('$lib/crypto/signalBackup');
+		vi.mocked(backup.hasLocalKeys).mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+		vi.mocked(backup.decryptAndImportSignalKeys).mockRejectedValueOnce(new Error('Wrong password'));
+
+		await expect(Signal.initSignalWithRestore('restore-failed', 'dev1', 'api', 'pw')).resolves.toBe(
+			false
+		);
+		expect(fakeStoreInstances.at(-1)?.clearAllData).not.toHaveBeenCalled();
+		expect(backup.republishPrekeys).not.toHaveBeenCalled();
 	});
 
 	it('initSignalWithRestore uses local keys without password (does NOT regenerate)', async () => {

@@ -257,18 +257,28 @@ export class IndexedDBSignalProtocolStore {
 	 * when other connections (or even slightly-delayed close events) are in flight.
 	 */
 	async clearAllData(): Promise<void> {
+		await this.writeData({}, { replace: true });
+	}
+
+	async writeData(values: SignalCache, { replace = false } = {}): Promise<void> {
 		if (!this.db) await this.init();
+		const db = this.db!;
 
-		return new Promise((resolve, reject) => {
-			const tx = this.db!.transaction(this.storeName, 'readwrite');
-			const objectStore = tx.objectStore(this.storeName);
-			const request = objectStore.clear();
-
-			request.onerror = () => reject(toError(request.error));
-			request.onsuccess = () => {
-				this.cache = {};
+		await new Promise<void>((resolve, reject) => {
+			const tx = db.transaction(this.storeName, 'readwrite');
+			const records = tx.objectStore(this.storeName);
+			tx.onabort = () => reject(toError(tx.error));
+			tx.oncomplete = () => {
+				if (this.db === db) this.cache = replace ? values : { ...this.cache, ...values };
 				resolve();
 			};
+			try {
+				if (replace) records.clear();
+				for (const [key, value] of Object.entries(values)) records.put(value, key);
+			} catch (error) {
+				tx.abort();
+				reject(error);
+			}
 		});
 	}
 

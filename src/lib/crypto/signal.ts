@@ -323,9 +323,9 @@ export async function initSignalWithRestore(
 					// A key backup has no sessions. Keep the existing database when it has local keys.
 					if (!hasKeys && bundle) {
 						if (!encryptionPassword) return false;
-						await accountStore.clearAllData();
-						if (!isCurrent()) return false;
-						await Backup.decryptAndImportSignalKeys(accountStore, bundle, encryptionPassword);
+						await Backup.decryptAndImportSignalKeys(accountStore, bundle, encryptionPassword, {
+							replaceIfCurrent: isCurrent
+						});
 					}
 					if (!isCurrent()) return false;
 					await Backup.republishPrekeys(accountStore, apiBase, userId, deviceId).catch((error) =>

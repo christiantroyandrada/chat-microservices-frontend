@@ -106,6 +106,24 @@ describe('signalBackup', () => {
 		expect(importSignalKeys).toHaveBeenCalledWith(store, fakePlain2);
 	});
 
+	it('skips importing when the restore becomes stale during decryption', async () => {
+		const bundle = { deviceId: 'dev1' } as EncryptedKeyBundle;
+		let current = true;
+		vi.mocked(decryptKeySet).mockImplementationOnce(async () => {
+			current = false;
+			return {} as SignalKeySet;
+		});
+		await signalBackup.decryptAndImportSignalKeys(
+			{} as IndexedDBSignalProtocolStore,
+			bundle,
+			'pw',
+			{
+				replaceIfCurrent: () => current
+			}
+		);
+		expect(importSignalKeys).not.toHaveBeenCalled();
+	});
+
 	it('clearSignalState resolves on success and calls indexedDB.deleteDatabase', async () => {
 		// stub indexedDB.deleteDatabase to call onsuccess
 		(globalThis as unknown as { indexedDB?: { deleteDatabase: () => unknown } }).indexedDB = {

@@ -64,12 +64,18 @@ export async function exportAndEncryptSignalKeys(
 export async function decryptAndImportSignalKeys(
 	store: IndexedDBSignalProtocolStore,
 	encryptedBundle: EncryptedKeyBundle,
-	password: string
+	password: string,
+	{ replaceIfCurrent }: { replaceIfCurrent?: () => boolean } = {}
 ): Promise<void> {
 	logger.info('[SignalBackup] Decrypting and importing keys for device:', encryptedBundle.deviceId);
 
 	const plaintextKeys = await decryptKeySet(encryptedBundle, password);
-	await importSignalKeys(store, plaintextKeys);
+	if (replaceIfCurrent) {
+		if (!replaceIfCurrent()) return;
+		await importSignalKeys(store, plaintextKeys, { replace: true });
+	} else {
+		await importSignalKeys(store, plaintextKeys);
+	}
 
 	logger.info('[SignalBackup] Keys decrypted and imported successfully');
 }

@@ -8,7 +8,13 @@
 
 import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
 import type { KeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
-import type { Identity, GeneratedIdentity, PublicPreKeyBundle, StoredSignedPreKey } from './types';
+import type {
+	Identity,
+	GeneratedIdentity,
+	PublicPreKeyBundle,
+	SignalCache,
+	StoredSignedPreKey
+} from './types';
 import { isStoredSignedPreKey } from './types';
 import type { SignalKeySet } from '$lib/types';
 import type { IndexedDBSignalProtocolStore } from './signalStore';
@@ -182,38 +188,44 @@ export async function exportSignalKeys(store: IndexedDBSignalProtocolStore): Pro
  */
 export async function importSignalKeys(
 	store: IndexedDBSignalProtocolStore,
-	keySet: SignalKeySet
+	keySet: SignalKeySet,
+	options?: { replace?: boolean }
 ): Promise<void> {
-	// Validate key set structure
-	if (!keySet.identityKeyPair || !keySet.signedPreKeyPair || !Array.isArray(keySet.preKeys)) {
+	if (
+		!keySet?.identityKeyPair ||
+		keySet.signedPreKeyPair?.keyId !== DEFAULT_SIGNED_PREKEY_ID ||
+		!Number.isSafeInteger(keySet.registrationId) ||
+		keySet.registrationId < 0 ||
+		!Array.isArray(keySet.preKeys)
+	) {
 		throw new Error('Invalid key set structure');
 	}
 
-	// Store identity key pair
-	await store.storeIdentityKeyPair({
-		pubKey: base64ToArrayBuffer(keySet.identityKeyPair.pubKey),
-		privKey: base64ToArrayBuffer(keySet.identityKeyPair.privKey)
+	const decode = (value: string) => {
+		if (typeof value !== 'string' || !value.trim()) throw new Error('Invalid key encoding');
+		return base64ToArrayBuffer(value);
+	};
+	const decodePair = ({ pubKey, privKey }: SignalKeySet['identityKeyPair']) => ({
+		pubKey: decode(pubKey),
+		privKey: decode(privKey)
 	});
 
-	// Store registration ID
-	await store.storeLocalRegistrationId(keySet.registrationId);
-
-	// Store signed prekey with proper type structure
-	const signedPreKeyData: StoredSignedPreKey = {
-		pubKey: base64ToArrayBuffer(keySet.signedPreKeyPair.keyPair.pubKey),
-		privKey: base64ToArrayBuffer(keySet.signedPreKeyPair.keyPair.privKey),
-		signature: base64ToArrayBuffer(keySet.signedPreKeyPair.signature)
+	const { signedPreKeyPair } = keySet;
+	const values: SignalCache = {
+		identityKeyPair: decodePair(keySet.identityKeyPair),
+		registrationId: keySet.registrationId
 	};
-	await store.storeSignedPreKey(keySet.signedPreKeyPair.keyId, signedPreKeyData);
-
-	// Store all one-time prekeys
+	values[`signed_prekey_${signedPreKeyPair.keyId}`] = {
+		...decodePair(signedPreKeyPair.keyPair),
+		signature: decode(signedPreKeyPair.signature)
+	};
 	for (const preKey of keySet.preKeys) {
-		await store.storePreKey(preKey.keyId, {
-			pubKey: base64ToArrayBuffer(preKey.keyPair.pubKey),
-			privKey: base64ToArrayBuffer(preKey.keyPair.privKey)
-		});
+		if (!Number.isSafeInteger(preKey.keyId) || preKey.keyId < 0)
+			throw new Error('Invalid prekey ID');
+		values[`prekey_${preKey.keyId}`] = decodePair(preKey.keyPair);
 	}
 
+	await store.writeData(values, options);
 	logger.info('[SignalKeyManager] Successfully imported keys', {
 		preKeyCount: keySet.preKeys.length
 	});

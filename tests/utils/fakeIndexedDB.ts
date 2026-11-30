@@ -73,7 +73,8 @@ export function makeInMemoryObjectStore() {
 			return req;
 		};
 		const objectStore = {
-			put: (value: { _id: string }) => request(() => staged.set(value._id, structuredClone(value))),
+			put: (value: unknown, key?: string) =>
+				request(() => staged.set(key ?? (value as { _id: string })._id, structuredClone(value))),
 			get: (key: string) => request(() => structuredClone(staged.get(key))),
 			delete: (key: string) => request(() => staged.delete(key)),
 			clear: () => request(() => staged.clear()),

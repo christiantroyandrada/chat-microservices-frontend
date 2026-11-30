@@ -1,5 +1,6 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import type { IndexedDBSignalProtocolStore } from '$lib/crypto/signalStore';
+import { IndexedDBSignalProtocolStore } from '$lib/crypto/signalStore';
+import { attachFakeStoreTo } from '../utils/fakeIndexedDB';
 
 // module under test
 import * as keyManager from '$lib/crypto/signalKeyManager';
@@ -191,22 +192,29 @@ describe('signalKeyManager', () => {
 			]
 		} as unknown as Parameters<typeof keyManager.importSignalKeys>[1];
 
-		const store = {
-			storeIdentityKeyPair: vi.fn().mockResolvedValue(undefined),
-			storeLocalRegistrationId: vi.fn().mockResolvedValue(undefined),
-			storeSignedPreKey: vi.fn().mockResolvedValue(undefined),
-			storePreKey: vi.fn().mockResolvedValue(undefined)
-		} as unknown as IndexedDBSignalProtocolStore;
+		const store = new IndexedDBSignalProtocolStore('restore');
+		const control = attachFakeStoreTo(store, vi);
+		await store.writeData({ 'session_friend:1': 'old-session' });
 
-		await keyManager.importSignalKeys(store, keySet);
+		const corrupted = {
+			...keySet,
+			preKeys: [...keySet.preKeys, { keyId: 3, keyPair: { pubKey: '%', privKey: b2 } }]
+		};
+		await expect(
+			keyManager.importSignalKeys(store, corrupted, { replace: true })
+		).rejects.toThrow();
+		expect(await store.loadSession('friend:1')).toBe('old-session');
 
-		expect(store.storeIdentityKeyPair).toHaveBeenCalled();
-		expect(store.storeLocalRegistrationId).toHaveBeenCalledWith(99);
-		expect(store.storeSignedPreKey).toHaveBeenCalledWith(
-			DEFAULT_SIGNED_PREKEY_ID,
-			expect.any(Object)
+		control.abortNext = true;
+		await expect(keyManager.importSignalKeys(store, keySet, { replace: true })).rejects.toThrow(
+			'Transaction aborted'
 		);
-		expect(store.storePreKey).toHaveBeenCalledTimes(2);
+		expect(await store.loadSession('friend:1')).toBe('old-session');
+		expect(await store.getIdentityKeyPair()).toBeUndefined();
+
+		await keyManager.importSignalKeys(store, keySet, { replace: true });
+		expect(await store.loadSession('friend:1')).toBeUndefined();
+		expect(await keyManager.exportSignalKeys(store)).toEqual(keySet);
 	});
 });
 /* stylelint-disable */
@@ -300,9 +308,11 @@ describe('signalKeyManager export/import with in-memory store', () => {
 			]
 		} as unknown as Parameters<typeof importSignalKeys>[1];
 
-		await importSignalKeys(store as unknown as IndexedDBSignalProtocolStore, keySet);
+		const indexedStore = new IndexedDBSignalProtocolStore('import-export');
+		attachFakeStoreTo(indexedStore, vi);
+		await importSignalKeys(indexedStore, keySet);
 
-		const exported = await exportSignalKeys(store as unknown as IndexedDBSignalProtocolStore);
+		const exported = await exportSignalKeys(indexedStore);
 		expect(exported.registrationId).toBe(1234);
 		expect(exported.identityKeyPair.pubKey).toBe(base64FromString('pub'));
 		expect(exported.signedPreKeyPair.keyPair.pubKey).toBe(base64FromString('spub'));
