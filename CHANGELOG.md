@@ -4,6 +4,7 @@
 
 - CI scans Git history and checked-out files for secrets before builds. It stops if Gitleaks finds a secret or cannot finish reading Git history.
 - The isolated HTTPS release test now checks security headers, CORS, session cookie flags, and access to private routes.
+- Generate a passive ZAP report from recorded fixture responses on pull requests that change the release fixture and before deployment.
 
 ## 0.1.0 (2026-11-30)
 

@@ -3,6 +3,12 @@ name: CI Pipeline [master]
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/ci-main.yml'
+      - 'playwright.fullstack.config.ts'
+      - 'tests/fullstack/**'
 
 permissions:
   contents: read
@@ -93,6 +99,7 @@ jobs:
           retention-days: 1
 
   sonar:
+    if: github.event_name == 'push'
     name: SonarCloud Scan
     needs: build-and-test
     runs-on: ubuntu-latest
@@ -219,6 +226,32 @@ jobs:
         run: |
           node tests/fullstack/run.mjs --start-fixture --go-websocket --check-relay-capacity --rehearse-rollback --rollback-frontend-sha a6c5c7dcba0081073f2d0eab55a7a7c341318574 --frontend-dir "$GITHUB_WORKSPACE"
 
+      - name: Review public fixture responses with ZAP
+        shell: bash
+        env:
+          ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c # 2.17.1
+        run: |
+          shopt -s nullglob
+          archives=(backend-fixture/tests/fullstack/.runtime/*/public-responses.har)
+          test "${#archives[@]}" -eq 1
+          archive="${archives[0]}"
+          trap 'rm -- "$archive"' EXIT
+          jq -e '[.log.entries[] | [.request.method, (.request.url | capture("^https://127\\.0\\.0\\.1:[0-9]+(?<route>/[^?#]+)$").route), .response.status]]
+            == [["GET", "/login", 200], ["GET", "/user/me", 401], ["GET", "/metrics", 403]]' "$archive" >/dev/null
+          report="$(dirname "$archive")/evidence/passive-zap.json"
+          docker pull "$ZAP_IMAGE"
+          docker run --rm -i --network none --hostname localhost --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,src=$PWD/tests/fullstack/zap-passive.yaml,dst=/zap/passive.yaml,readonly" \
+            --entrypoint /bin/sh "$ZAP_IMAGE" -ec '
+              cat > /tmp/fixture.har
+              zap.sh -cmd -autorun /zap/passive.yaml >&2
+              cat /tmp/passive-zap.json
+            ' < "$archive" |
+            jq -e '{version: .["@version"], alerts: [.site[]?.alerts[]? | {
+              rule: .pluginid, name: .alert, risk: .riskdesc, count: (.instances | length),
+              routes: ([.instances[]?.uri | capture("^https://127\\.0\\.0\\.1:[0-9]+(?<route>/[^?#]+)").route] | unique)
+            }]} | select(.version | type == "string")' > "$report"
+
       - name: Upload real-stack evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -240,7 +273,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -316,7 +349,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 35

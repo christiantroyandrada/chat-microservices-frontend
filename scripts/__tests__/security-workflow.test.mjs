@@ -175,6 +175,19 @@ test('registry writes are granted only to the image publication job', () => {
 	}
 });
 
+test('release fixture PRs can generate evidence without production jobs', () => {
+	const ci = workflow('ci-main.yml');
+	assert.deepEqual(ci.on.pull_request.branches, ['master']);
+	assert.ok(ci.on.pull_request.paths.includes('tests/fullstack/**'));
+	assert.equal(ci.jobs.sonar.if, "github.event_name == 'push'");
+	for (const name of ['docker-build', 'deploy']) {
+		assert.equal(
+			ci.jobs[name].if,
+			"github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')"
+		);
+	}
+});
+
 test('publication requires the real stack and an exact checked-out contract pair', () => {
 	const ci = workflow('ci-main.yml');
 	const job = ci.jobs['full-stack'];
@@ -207,7 +220,26 @@ test('publication requires the real stack and an exact checked-out contract pair
 		job.steps.findIndex((step) => step.name === pair.name) <
 			job.steps.findIndex((step) => step.name === flow.name)
 	);
+	const passive = auditStep(
+		'ci-main.yml',
+		'full-stack',
+		'Review public fixture responses with ZAP'
+	);
+	assert.match(passive.env.ZAP_IMAGE, /^ghcr\.io\/zaproxy\/zaproxy@sha256:[a-f0-9]{64}$/);
+	assert.match(passive.run, /docker run --rm -i --network none/);
+	assert.match(passive.run, /evidence\/passive-zap\.json/);
+	const plan = yaml.load(readFileSync(resolve(root, 'tests/fullstack/zap-passive.yaml'), 'utf8'));
+	assert.deepEqual(
+		plan.jobs.map(({ type }) => type),
+		['import', 'passiveScan-wait', 'report']
+	);
+	assert.equal(plan.jobs[0].parameters.sendRequests, false);
+
 	const evidence = auditStep('ci-main.yml', 'full-stack', 'Upload real-stack evidence');
+	const stepIndex = (name) => job.steps.findIndex((step) => step.name === name);
+	assert.ok(stepIndex(flow.name) < stepIndex(passive.name));
+	assert.ok(stepIndex(passive.name) < stepIndex(evidence.name));
+	assert.doesNotMatch(evidence.with.path, /\.har/);
 	assert.equal(evidence.if, 'always()');
 	assert.ok(evidence.with.path.includes('/evidence/'));
 	assert.ok(!evidence.with.path.includes('certificates'));
