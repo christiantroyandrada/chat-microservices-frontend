@@ -3,6 +3,12 @@ name: CI Pipeline [master]
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/ci-main.yml'
+      - 'playwright.fullstack.config.ts'
+      - 'tests/fullstack/**'
 
 permissions:
   contents: read
@@ -93,6 +99,7 @@ jobs:
           retention-days: 1
 
   sonar:
+    if: github.event_name == 'push'
     name: SonarCloud Scan
     needs: build-and-test
     runs-on: ubuntu-latest
@@ -266,7 +273,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -342,7 +349,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 35

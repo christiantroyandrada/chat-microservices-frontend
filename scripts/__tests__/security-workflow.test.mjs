@@ -175,6 +175,19 @@ test('registry writes are granted only to the image publication job', () => {
 	}
 });
 
+test('release fixture PRs can generate evidence without production jobs', () => {
+	const ci = workflow('ci-main.yml');
+	assert.deepEqual(ci.on.pull_request.branches, ['master']);
+	assert.ok(ci.on.pull_request.paths.includes('tests/fullstack/**'));
+	assert.equal(ci.jobs.sonar.if, "github.event_name == 'push'");
+	for (const name of ['docker-build', 'deploy']) {
+		assert.equal(
+			ci.jobs[name].if,
+			"github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')"
+		);
+	}
+});
+
 test('publication requires the real stack and an exact checked-out contract pair', () => {
 	const ci = workflow('ci-main.yml');
 	const job = ci.jobs['full-stack'];
