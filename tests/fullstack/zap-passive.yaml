@@ -1,0 +1,27 @@
+env:
+  contexts:
+    - name: Loopback fixture
+      urls: ['https://127.0.0.1']
+      includePaths:
+        - 'https://127\.0\.0\.1:[0-9]+/.*'
+  parameters:
+    failOnError: true
+    failOnWarning: true
+
+jobs:
+  - type: import
+    parameters:
+      type: har
+      fileName: /tmp/fixture.har
+      sendRequests: false
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 1
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /tmp
+      reportFile: passive-zap.json
+      reportTitle: Secret fixture passive scan

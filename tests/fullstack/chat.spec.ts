@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserContext, Page } from '@playwright/test';
 
@@ -16,26 +17,74 @@ const { Client } = require('pg');
 const password = 'FullstackPass2026!';
 
 test('the fixture gateway enforces browser security and access controls', async ({ request }) => {
-	const login = await request.get('/login');
+	const login = await request.get('/login', { maxRedirects: 0 });
 	expect(login.status()).toBe(200);
 	expect(login.headers()['x-content-type-options']).toBe('nosniff');
 	expect(login.headers()['content-security-policy']).toMatch(
 		/(?:^|;)\s*frame-ancestors 'none'(?:;|$)/
 	);
 
-	const allowed = await request.get('/user/me', { headers: { Origin: origin } });
+	const allowed = await request.get('/user/me', { headers: { Origin: origin }, maxRedirects: 0 });
 	expect(allowed.status()).toBe(401);
 	expect(allowed.headers()['access-control-allow-origin']).toBe(origin);
 	expect(allowed.headers()['access-control-allow-credentials']).toBe('true');
 
 	const denied = await request.get('/user/me', {
-		headers: { Origin: 'https://untrusted.example' }
+		headers: { Origin: 'https://untrusted.example' },
+		maxRedirects: 0
 	});
 	expect(denied.status()).toBe(401);
 	expect(denied.headers()['access-control-allow-origin']).toBeUndefined();
 
-	const metrics = await request.get('/metrics');
+	const metrics = await request.get('/metrics', { maxRedirects: 0 });
 	expect(metrics.status()).toBe(403);
+
+	// Keep the unauthenticated archive outside the evidence upload directory.
+	const entries = await Promise.all(
+		[login, allowed, metrics].map(async (response) => {
+			const text = await response.text();
+			const size = Buffer.byteLength(text);
+			const requestHeaders = response === allowed ? [{ name: 'Origin', value: origin }] : [];
+			return {
+				startedDateTime: new Date().toISOString(),
+				time: 0,
+				request: {
+					method: 'GET',
+					url: response.url(),
+					httpVersion: 'HTTP/1.1',
+					headers: requestHeaders,
+					cookies: [],
+					queryString: [],
+					headersSize: -1,
+					bodySize: 0
+				},
+				response: {
+					status: response.status(),
+					statusText: response.statusText(),
+					httpVersion: 'HTTP/1.1',
+					headers: (await response.headersArray()).filter(
+						({ name }) =>
+							!/^(set-cookie|content-encoding|transfer-encoding|content-length)$/i.test(name)
+					),
+					cookies: [],
+					content: { size, mimeType: response.headers()['content-type'], text },
+					redirectURL: '',
+					headersSize: -1,
+					bodySize: size
+				},
+				cache: {},
+				timings: { send: 0, wait: 0, receive: 0 }
+			};
+		})
+	);
+	const archive = join(dirname(process.env.FULLSTACK_EVIDENCE!), 'public-responses.har');
+	await writeFile(
+		archive,
+		JSON.stringify({
+			log: { version: '1.2', creator: { name: 'Secret fixture', version: '1' }, entries }
+		}),
+		{ mode: 0o600 }
+	);
 });
 
 test('real Signal delivery preserves commands and account isolation across transport failures', async ({
