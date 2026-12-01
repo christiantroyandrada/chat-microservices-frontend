@@ -1,6 +1,21 @@
 import adapter from '@sveltejs/adapter-node';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
+const connectSources = ['self'];
+const development = process.env.NODE_ENV === 'development';
+const apiUrl = process.env.PUBLIC_API_URL || (development ? 'http://localhost' : '');
+if (development) connectSources.push('ws:', 'wss:'); // Vite HMR
+if (URL.canParse(apiUrl)) {
+	const { origin, protocol } = new URL(apiUrl);
+	if (protocol === 'http:' || protocol === 'https:') connectSources.push(origin);
+}
+const websocketUrl = process.env.PUBLIC_WS_URL || apiUrl;
+if (!development && URL.canParse(websocketUrl)) {
+	const { protocol, host } = new URL(websocketUrl);
+	if (protocol === 'https:' || protocol === 'wss:') connectSources.push(`wss://${host}`);
+	if (protocol === 'http:' || protocol === 'ws:') connectSources.push(`ws://${host}`);
+}
+
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	// Consult https://svelte.dev/docs/kit/integrations
@@ -19,30 +34,9 @@ const config = {
 			directives: {
 				'default-src': ['self'],
 				'script-src': ['self'],
-				'style-src': ['self', 'unsafe-inline'],
-				// Build-time: use PUBLIC_API_URL (exported by the Dockerfile before pnpm run build)
-				// Dev-time:   use NODE_ENV (Vite sets this to 'development' for pnpm dev)
-				// Both cover the case where the API origin differs from the page origin
-				// (e.g. HTTPS page + HTTP API on localhost, or Vite dev server on :5173 + nginx on :80).
-				'connect-src': (() => {
-					const base = ['self', 'ws:', 'wss:'];
-					const apiUrl = process.env.PUBLIC_API_URL;
-					if (apiUrl) {
-						// Always include the exact API URL used at build time.
-						// For dev builds this is 'http://localhost'; for prod it
-						// is the production domain (covered by 'self' anyway, but harmless).
-						try {
-							const origin = new URL(apiUrl).origin;
-							if (!base.includes(origin)) base.push(origin);
-						} catch {
-							// Malformed URL — skip
-						}
-					} else if (process.env.NODE_ENV === 'development') {
-						// Local pnpm dev: Vite runs on :5173, API on :80 — different origins.
-						base.push('http://localhost');
-					}
-					return base;
-				})(),
+				'style-src': ['self'],
+				'style-src-attr': ['unsafe-inline'],
+				'connect-src': connectSources,
 				'img-src': ['self', 'data:', 'https://res.cloudinary.com'],
 				'font-src': ['self'],
 				'manifest-src': ['self'],

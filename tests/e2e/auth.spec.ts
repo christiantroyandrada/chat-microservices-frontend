@@ -31,7 +31,13 @@ test.describe('Authentication', () => {
 				await route.continue();
 			});
 			try {
-				await page.goto(path, { waitUntil: 'commit' });
+				const response = await page.goto(path, { waitUntil: 'commit' });
+				const csp = response?.headers()['content-security-policy'] ?? '';
+				expect(csp).toMatch(/(?:^|;)\s*style-src 'self'(?:\s+'nonce-[^']+')?(?:;|$)/);
+				expect(csp).toContain("style-src-attr 'unsafe-inline'");
+				expect(csp).toMatch(
+					/(?:^|;)\s*connect-src 'self' http:\/\/localhost:4173 ws:\/\/localhost:4173(?:;|$)/
+				);
 				const email = page.getByLabel('Email address', { exact: true });
 				await expect(email).toBeVisible();
 				await expect(page.locator('form')).toHaveAttribute('method', 'POST');

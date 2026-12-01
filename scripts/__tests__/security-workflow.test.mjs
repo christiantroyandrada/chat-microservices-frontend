@@ -179,6 +179,7 @@ test('release fixture PRs can generate evidence without production jobs', () => 
 	const ci = workflow('ci-main.yml');
 	assert.deepEqual(ci.on.pull_request.branches, ['master']);
 	assert.ok(ci.on.pull_request.paths.includes('tests/fullstack/**'));
+	assert.ok(ci.on.pull_request.paths.includes('svelte.config.js'));
 	assert.equal(ci.jobs.sonar.if, "github.event_name == 'push'");
 	for (const name of ['docker-build', 'deploy']) {
 		assert.equal(
