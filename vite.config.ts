@@ -42,7 +42,7 @@ export default defineConfig({
 			reporter: ['lcovonly', 'lcov', 'text', 'json', 'html'],
 			reportsDirectory: 'coverage',
 			all: true,
-			include: ['src/**/*.{ts,js,svelte}', 'scripts/**/*.mjs'],
+			include: ['src/**/*.{ts,js,svelte}', 'scripts/**/*.mjs', 'svelte.config.js'],
 			exclude: [
 				'tests/**',
 				'scripts/__tests__/**',

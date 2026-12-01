@@ -1,6 +1,8 @@
 import adapter from '@sveltejs/adapter-node';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
+/** @typedef {NonNullable<NonNullable<import('@sveltejs/kit').KitConfig['csp']>['directives']>['connect-src']} ConnectSources */
+
 const connectSources = ['self'];
 const development = process.env.NODE_ENV === 'development';
 const apiUrl = process.env.PUBLIC_API_URL || (development ? 'http://localhost' : '');
@@ -36,7 +38,7 @@ const config = {
 				'script-src': ['self'],
 				'style-src': ['self'],
 				'style-src-attr': ['unsafe-inline'],
-				'connect-src': connectSources,
+				'connect-src': /** @type {ConnectSources} */ (connectSources),
 				'img-src': ['self', 'data:', 'https://res.cloudinary.com'],
 				'font-src': ['self'],
 				'manifest-src': ['self'],
