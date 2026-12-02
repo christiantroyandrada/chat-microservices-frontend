@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 1,
-	"backendCommit": "ce978961b8da6b398d3931a9ec795dfba53a8d44",
+	"backendCommit": "542bbd801834799db388c9c2cd0098e1339782de",
 	"generatorVersion": 1,
 	"backendSources": {
 		"chat-service/openapi.json": "999433c7cd23d391ce41b51d4afe4e2eadbd1867f385cbb98f5250a54a5d8b4a",
@@ -8,9 +8,9 @@
 	},
 	"frontendArtifacts": {
 		"contracts/chat-service.openapi.json": "682c729a0b3a5edcb5e50ad42700dfe6f177606ac3e153978e87f7bcdd1f246e",
-		"contracts/source.json": "7468a27bcf484c4dbf655d7b00b49e862a5f6be1971d56a257c51804fdc78860",
+		"contracts/source.json": "ca43e29a1e2b02522c238353394497a8c78797b029d426265caab97e3a2f877a",
 		"contracts/user-service.openapi.json": "f9dda3a8c2bb00ab743c1c84eb6d823c035e4e8ffd92dc9f16722cc0ee50f66c",
-		"src/lib/generated/api.operations.ts": "656526afb278a0b490d6c65b8f86eb0fc9269e1a211443e0d8b767c9f4847ff7",
-		"src/lib/generated/api.types.ts": "fa8418f6601447140d111a35feda5d47f1d2978316ceb05895ffc4fe2f8a4d90"
+		"src/lib/generated/api.operations.ts": "129d5945a88576969b98cb92d7c5570f6a5d98c01aea397b330f43740a74a9ed",
+		"src/lib/generated/api.types.ts": "f82ef724c8aab8225476c62d831ab98c8794e8caf2d1696115143b1861e0fb26"
 	}
 }
