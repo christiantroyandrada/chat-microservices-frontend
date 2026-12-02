@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Run the frontend SonarCloud quality gate before merging same-repository pull requests to `master`.
 - Limit production WebSocket connections to the chat origin. Keep existing theme styles working under a stricter browser policy.
 - CI scans Git history and checked-out files for secrets before builds. It stops if Gitleaks finds a secret or cannot finish reading Git history.
 - The isolated HTTPS release test now checks security headers, CORS, session cookie flags, and access to private routes.

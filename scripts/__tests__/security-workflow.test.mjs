@@ -175,12 +175,23 @@ test('registry writes are granted only to the image publication job', () => {
 	}
 });
 
-test('release fixture PRs can generate evidence without production jobs', () => {
+test('master PRs run the release checks with Sonar restricted to trusted sources', () => {
 	const ci = workflow('ci-main.yml');
-	assert.deepEqual(ci.on.pull_request.branches, ['master']);
-	assert.ok(ci.on.pull_request.paths.includes('tests/fullstack/**'));
-	assert.ok(ci.on.pull_request.paths.includes('svelte.config.js'));
-	assert.equal(ci.jobs.sonar.if, "github.event_name == 'push'");
+	assert.deepEqual(ci.on.pull_request, { branches: ['master'] });
+	assert.equal(ci.on.pull_request_target, undefined);
+	assert.equal(
+		ci.jobs.sonar.if.replace(/\s+/g, ' '),
+		"github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]')"
+	);
+	for (const job of ['build-and-test', 'sonar']) {
+		const checkout = auditStep('ci-main.yml', job, 'Checkout');
+		assert.equal(checkout.with.ref, '${{ github.event.pull_request.head.sha || github.sha }}');
+		assert.equal(checkout.with['persist-credentials'], false);
+	}
+	assert.equal(
+		auditStep('ci-main.yml', 'sonar', 'Verify production analysis').if,
+		"github.event_name == 'push'"
+	);
 	for (const name of ['docker-build', 'deploy']) {
 		assert.equal(
 			ci.jobs[name].if,
