@@ -1,0 +1,79 @@
+name: OpenSSL AMD64 verification
+on:
+  push:
+    branches: [codex/verify-openssl-amd64]
+permissions:
+  contents: read
+jobs:
+  image:
+    name: Verify ${{ matrix.service }} on AMD64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [frontend, user-service, chat-service, notification-service]
+    steps:
+      - name: Check out frontend candidate
+        if: matrix.service == 'frontend'
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: b1e09ab18fc324234a9b3178c2d6c646b94dcd1d
+          persist-credentials: false
+      - name: Check out backend candidate
+        if: matrix.service != 'frontend'
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: christiantroyandrada/chat-microservices
+          ref: c1f15ba3c247dfe630d0cb87631584d2a440d268
+          persist-credentials: false
+      - name: Build the release Dockerfile
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          test "$(uname -m)" = x86_64
+          if [ "$SERVICE" = frontend ]; then
+            docker build --platform linux/amd64 --tag openssl-candidate \
+              --build-arg BUILD_ENV=production \
+              --build-arg PUBLIC_API_URL=https://chat.ctaprojects.xyz \
+              --build-arg PUBLIC_WS_URL=https://chat.ctaprojects.xyz .
+          else
+            docker build --platform linux/amd64 --tag openssl-candidate "$SERVICE"
+          fi
+      - name: Verify package, library files, and application entry point
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          entrypoint=build/src/server.js
+          if [ "$SERVICE" = frontend ]; then entrypoint=build/index.js; fi
+          version="$(docker run --rm --network none openssl-candidate -e '
+            const assert = require("node:assert/strict");
+            const fs = require("node:fs");
+            const { createHash } = require("node:crypto");
+            const record = "/var/lib/dpkg/status.d/libssl3t64";
+            const metadata = fs.readFileSync(record, "utf8");
+            assert.equal(process.arch, "x64");
+            assert.equal(process.getuid(), 65532);
+            assert.ok(!fs.existsSync("/bin/sh"));
+            assert.ok(fs.existsSync(process.argv[1]), process.argv[1]);
+            assert.match(metadata, /^Architecture: amd64$/m);
+            const sums = fs.readFileSync(record + ".md5sums", "utf8").split("\n");
+            for (const library of ["libcrypto.so.3", "libssl.so.3"]) {
+              const line = sums.find((item) => item.endsWith("/" + library));
+              assert.ok(line, library);
+              const [expected, path] = line.split(/\s+/);
+              assert.equal(createHash("md5").update(fs.readFileSync("/" + path)).digest("hex"), expected, library);
+            }
+            console.log(metadata.match(/^Version: (.+)$/m)[1]);
+          ' "$entrypoint")"
+          dpkg --compare-versions "$version" ge '3.5.10-1~deb13u1'
+          echo "Verified libssl3t64 $version on native AMD64"
+      - name: Run the release image vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: openssl-candidate
+          format: table
+          exit-code: '1'
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          scanners: vuln
