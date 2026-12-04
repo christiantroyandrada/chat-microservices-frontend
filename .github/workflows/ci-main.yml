@@ -290,6 +290,8 @@ jobs:
       - name: Checkout
         # Pinned to specific commit SHA for supply-chain security
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         # Pinned to specific commit SHA for supply-chain security
@@ -302,17 +304,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Fetch secrets from Infisical
-        # Pinned to specific commit SHA for supply-chain security
-        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
-        with:
-          method: universal
-          client-id: ${{ secrets.INFISCAL_CLIENT_ID }}
-          client-secret: ${{ secrets.INFISCAL_CLIENT_SECRET }}
-          project-slug: ${{ secrets.INFISCAL_PROJECT_SLUG }}
-          env-slug: prod
-          secret-path: /
 
       - name: Build frontend for security scan
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
@@ -380,6 +371,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           port: ${{ secrets.VPS_PORT }}
+          fingerprint: SHA256:p3jCskbZrQJ/6DRcSw0P404NLUoPuiEBBBR9wYgyTx4 # VPS ECDSA host key
           command_timeout: 20m
           envs: GHCR_TOKEN,REPO_OWNER,IMAGE_REF,PUBLIC_GO_WS_ENABLED
           script_path: scripts/deploy-frontend.sh
