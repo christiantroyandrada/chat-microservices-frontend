@@ -41,6 +41,23 @@ test('secret scanning gates builds before dependencies are installed', () => {
 	assert.match(run.run, /dir --no-banner --redact=100/);
 });
 
+test('the frontend image job uses only its registry token', () => {
+	const release = workflow('ci-main.yml');
+	const job = release.jobs['docker-build'];
+	const configuration = JSON.stringify({ env: release.env, job });
+	const secrets = new Set(
+		Array.from(configuration.matchAll(/\bsecrets\.([A-Z0-9_]+)/g), (match) => match[1])
+	);
+	assert.deepEqual(secrets, new Set(['GITHUB_TOKEN']));
+	assert.equal(job.environment, undefined);
+	assert.deepEqual(job.permissions, { contents: 'read', packages: 'write' });
+	assert.ok(!job.steps.some((step) => /^infisical\/secrets-action@/i.test(step.uses ?? '')));
+	assert.equal(
+		auditStep('ci-main.yml', 'docker-build', 'Checkout').with['persist-credentials'],
+		false
+	);
+});
+
 test('dependency installs disable lifecycle scripts and Svelte setup runs explicitly', () => {
 	for (const [file, job] of [
 		['ci-main.yml', 'build-and-test'],
