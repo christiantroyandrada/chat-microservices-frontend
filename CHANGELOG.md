@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply Debian’s OpenSSL security fix to the production image.
+
 - Verify the VPS host key before sending frontend deployment credentials.
 - Stop loading production Infisical secrets during frontend image builds. Use the GitHub token for registry access.
 - Run the frontend SonarCloud quality gate before merging same-repository pull requests to `master`.
