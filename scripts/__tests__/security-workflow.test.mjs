@@ -58,6 +58,11 @@ test('the frontend image job uses only its registry token', () => {
 	);
 });
 
+test('frontend deployment verifies the VPS host key before sending credentials', () => {
+	const deploy = auditStep('ci-main.yml', 'deploy', 'Deploy Frontend via SSH');
+	assert.match(deploy.with.fingerprint ?? '', /^SHA256:[A-Za-z0-9+/]{43}$/);
+});
+
 test('dependency installs disable lifecycle scripts and Svelte setup runs explicitly', () => {
 	for (const [file, job] of [
 		['ci-main.yml', 'build-and-test'],

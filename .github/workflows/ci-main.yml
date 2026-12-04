@@ -371,6 +371,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           port: ${{ secrets.VPS_PORT }}
+          fingerprint: SHA256:p3jCskbZrQJ/6DRcSw0P404NLUoPuiEBBBR9wYgyTx4 # VPS ECDSA host key
           command_timeout: 20m
           envs: GHCR_TOKEN,REPO_OWNER,IMAGE_REF,PUBLIC_GO_WS_ENABLED
           script_path: scripts/deploy-frontend.sh
