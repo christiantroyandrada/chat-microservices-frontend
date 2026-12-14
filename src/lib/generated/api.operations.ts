@@ -1,6 +1,6 @@
 /**
  * AUTO-GENERATED from committed OpenAPI contracts.
- * backendCommit: 542bbd801834799db388c9c2cd0098e1339782de
+ * backendCommit: 0ed3dc60d760b00c3d065d2db9ddcd90a93e372f
  * generatorVersion: 1
  */
 
